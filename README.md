@@ -1,17 +1,69 @@
 # Dauphins acoustique
 
-Acquisition et traitement en temps réel pour le projet PEPS Dauphins.
+Capture simultanée de plusieurs entrées audio sous Linux, puis production d'un WAV et d'un spectrogramme PNG **pour chaque source**. Le programme peut aussi analyser un WAV mono PCM 16 bits déjà enregistré. Les fichiers restent séparés pour pouvoir comparer micro interne, HydroMoth et capteur piézo.
 
-## État actuel
-- Capture AudioMoth USB à 384 kHz sous Linux avec ALSA.
-- Affichage du niveau RMS dans le terminal.
+Pendant la capture, un niveau RMS et une crête en dBFS sont affichés environ chaque seconde pour chaque entrée ; les spectrogrammes sont générés après l'arrêt de l'enregistrement.
 
-## À développer
-- Spectrogramme et détection de clics/sifflements.
-- Seconde entrée pour le capteur piézo et son CAN.
-- Synchronisation et calibration distincte des deux voies.
+## Installation
 
-## Compilation
+```bash
+sudo apt install cmake g++ pkg-config libasound2-dev libpng-dev
 cmake -S . -B build
-cmake --build build
-./build/dauphins-live
+cmake --build build -j
+```
+
+## Trouver les entrées
+
+```bash
+./build/dauphins-live --list
+arecord -l
+```
+
+`--list` affiche les entrées physiques ALSA utilisables, avec des noms `plughw:carte,périphérique`. Les numéros de carte changent quand on rebranche les appareils. Pour l'instant, l'HydroMoth n'apparaît pas dans `lsusb` / `arecord -l` sur ce PC : le code ne peut pas le capturer avant que le système le reconnaisse. Le capteur piézo a besoin d'un préampli/conditionnement adapté et d'un CAN exposé au PC comme entrée ALSA ; un piézo brut n'est pas un périphérique USB.
+
+## Capturer
+
+Une seule entrée, micro interne (exemple : adapter le numéro de carte à `--list`) :
+
+```bash
+./build/dauphins-live --source pc=plughw:1,6@48000 --duration 10
+```
+
+Trois entrées en parallèle **lorsqu'elles sont toutes présentes** :
+
+```bash
+./build/dauphins-live \
+  --source pc=plughw:1,6@48000 \
+  --source hydromoth=plughw:2,0@384000 \
+  --source piezo=plughw:3,0@96000 \
+  --duration 15 --out captures
+```
+
+Les trois nombres après `@` sont des fréquences **demandées**, à adapter aux périphériques. `plughw` peut rééchantillonner : demander 384 kHz à un micro interne ne crée pas d'information au-delà de sa bande passante. Utiliser `hw:2,0` si on veut imposer le taux matériel natif et détecter explicitement un format non pris en charge. Une source absente est signalée dans `session.csv` et n'empêche pas les autres d'être enregistrées ; le programme retourne néanmoins un code d'erreur. `Ctrl+C` finalise les WAV acquis.
+
+Chaque session crée un dossier UTC `captures/AAAAMMJJ-HHMMSS/` :
+
+- `pc.wav`, `hydromoth.wav`, `piezo.wav` : PCM 16 bits mono pour les sources disponibles ;
+- `pc/spectrogram.png`, etc. : temps de gauche à droite, fréquence de bas en haut ;
+- `pc/levels.csv` : RMS, crête en dBFS et nombre d'échantillons saturés, par blocs de 0,1 s ;
+- `pc/spectral_peaks.csv` : fréquence et niveau du pic spectral de chaque trame FFT ;
+- `pc/analysis.txt` : paramètres, axes et unités ;
+- `session.csv` : appareil demandé, taux demandé, démarrage Unix en nanosecondes, nombre d'échantillons, reprises ALSA et erreurs.
+
+L'image regroupe les trames dans 1600 colonnes maximum et les fréquences dans 900 lignes maximum, en retenant le niveau maximal par cellule. Sa palette va de −100 à 0 dBFS. Il s'agit d'un outil d'exploration : un pic spectral ne constitue pas à lui seul une détection fiable de clic ou de sifflement de dauphin.
+
+## Analyser un enregistrement existant
+
+```bash
+./build/dauphins-live --analyze test.wav
+./build/dauphins-live --analyze test.wav --out analyses/test --fft 4096 --hop 1024 --max-hz 150000
+```
+
+Le spectrogramme utilise une fenêtre de Hann et une FFT calculée sur les échantillons PCM. `--max-hz` est limité à la fréquence de Nyquist du WAV. Les sorties sont en dBFS ; **aucune calibration acoustique** n'est appliquée. Les captures simultanées démarrent dans des threads distincts et les horodatages indiquent leur départ logiciel : elles ne sont pas synchronisées au niveau de l'échantillon. Les horloges de deux périphériques USB peuvent dériver ; comparer des phases ou estimer une fonction de transfert commune exige une calibration et une synchronisation matérielles.
+
+## Vérifier sans matériel
+
+```bash
+python3 tests/synthetic_wav.py /tmp/dauphins-test.wav
+./build/dauphins-live --analyze /tmp/dauphins-test.wav --out /tmp/dauphins-test
+```
