@@ -10,8 +10,10 @@
 
 struct LiveFrame {
     unsigned width = 0, height = 0, max_hz = 0;
+    double bin_hz = 0;
     double rms_dbfs = -200, peak_dbfs = -200;
     std::vector<float> dbfs; // row 0 = basses fréquences ; gauche = ancien
+    std::vector<float> fft_dbfs; // module de la dernière FFT, bin 0..max_hz
 };
 
 class LiveSpectrogram {
@@ -29,6 +31,7 @@ private:
     std::vector<double> pending_, hann_;
     mutable std::mutex mutex_;
     std::vector<float> pixels_; // tampon circulaire
+    std::vector<float> latest_fft_;
     double rms_dbfs_ = -200, peak_dbfs_ = -200;
 };
 
