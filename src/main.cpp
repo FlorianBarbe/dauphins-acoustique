@@ -46,7 +46,8 @@ void help() {
     std::cout << "Usage :\n"
               << "  dauphins-live --list\n"
               << "  dauphins-live --source nom=peripherique@Hz [--source ...] [--duration secondes] [--live] [--out dossier]\n"
-              << "  dauphins-live --analyze fichier.wav [--out dossier] [--fft 4096] [--hop 1024] [--max-hz 150000]\n"
+              << "  dauphins-live --analyze fichier.wav [--out dossier] [--detect-clicks] [--click-low-hz Hz] [--click-high-hz Hz]\n"
+              << "  --click-threshold-db 12 --click-min-peak-dbfs -70 --click-gap-ms 1 ajustent les candidats.\n"
               << "Exemple : --source pc=plughw:1,6@48000 --source hydromoth=plughw:2,0@384000\n"
               << "--live ouvre un spectrogramme glissant (10 s par defaut) pour chaque source.\n"
               << "  --live-width 1200 --live-height 280 agrandit chaque panneau.\n"
@@ -200,6 +201,7 @@ int main(int argc, char** argv) {
         std::vector<Source> sources;
         fs::path output = "captures", input;
         AnalysisOptions opts;
+        ClickOptions clicks;
         double duration = 10.0;
         double window_seconds = 10.0;
         unsigned live_width = 720, live_height = 180;
@@ -211,11 +213,25 @@ int main(int argc, char** argv) {
                 if (++i >= argc) throw std::runtime_error("Argument manquant apres " + arg);
                 return argv[i];
             };
+            auto real_value = [&]() -> double {
+                const auto s = value();
+                size_t pos = 0;
+                const double n = std::stod(s, &pos);
+                if (pos != s.size() || !std::isfinite(n))
+                    throw std::runtime_error("Valeur numerique incorrecte apres " + arg);
+                return n;
+            };
             if (arg == "--help" || arg == "-h") { help(); return 0; }
             else if (arg == "--list") list = true;
             else if (arg == "--source") sources.push_back(parse_source(value()));
             else if (arg == "--out") { output = value(); output_given = true; }
             else if (arg == "--analyze") input = value();
+            else if (arg == "--detect-clicks") clicks.enabled = true;
+            else if (arg == "--click-low-hz") { clicks.enabled = true; clicks.low_hz = real_value(); }
+            else if (arg == "--click-high-hz") { clicks.enabled = true; clicks.high_hz = real_value(); }
+            else if (arg == "--click-threshold-db") { clicks.enabled = true; clicks.threshold_db = real_value(); }
+            else if (arg == "--click-min-peak-dbfs") { clicks.enabled = true; clicks.min_peak_dbfs = real_value(); }
+            else if (arg == "--click-gap-ms") { clicks.enabled = true; clicks.min_gap_ms = real_value(); }
             else if (arg == "--live") live_enabled = true;
             else if (arg == "--live-width") {
                 live_width = number(value(), "live-width");
@@ -257,7 +273,7 @@ int main(int argc, char** argv) {
             if (!sources.empty() || live_enabled)
                 throw std::runtime_error("--analyze ne peut pas utiliser --source ni --live");
             if (!output_given) output = input.parent_path() / input.stem();
-            analyze_wav(input, output, opts);
+            analyze_wav(input, output, opts, clicks);
             return 0;
         }
         if (sources.empty()) { help(); return 2; }
@@ -303,7 +319,7 @@ int main(int argc, char** argv) {
             if (c->pcm) { snd_pcm_close(c->pcm); c->pcm = nullptr; }
             if (!c->error.empty()) failed = true;
             if (c->frames) {
-                try { analyze_wav(c->wav, output / c->source.label, opts); }
+                try { analyze_wav(c->wav, output / c->source.label, opts, clicks); }
                 catch (const std::exception& e) {
                     failed = true; c->error += std::string(" Analyse : ") + e.what();
                     std::cerr << c->source.label << " : " << e.what() << '\n';

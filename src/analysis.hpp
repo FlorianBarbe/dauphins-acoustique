@@ -1,4 +1,5 @@
 #pragma once
+#include "click_detector.hpp"
 #include <filesystem>
 
 struct AnalysisOptions {
@@ -10,4 +11,5 @@ struct AnalysisOptions {
 void validate_options(const AnalysisOptions& opts);
 void analyze_wav(const std::filesystem::path& wav,
                  const std::filesystem::path& output_dir,
-                 const AnalysisOptions& opts);
+                 const AnalysisOptions& opts,
+                 const ClickOptions& clicks = {});

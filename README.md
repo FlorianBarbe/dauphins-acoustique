@@ -68,6 +68,24 @@ L'image regroupe les trames dans 1600 colonnes maximum et les fréquences dans 9
 ./build/dauphins-live --analyze test.wav --out analyses/test --fft 4096 --hop 1024 --max-hz 150000
 ```
 
+## Extraire un vecteur d'impulsions candidates
+
+```bash
+# Micro interne à 48 kHz : test de la mécanique de détection, limité à 24 kHz.
+./build/dauphins-live --analyze test.wav --out analyses/clics-pc \
+  --detect-clicks --click-low-hz 5000 --click-high-hz 20000
+
+# HydroMoth à 384 kHz, une fois reconnu et enregistré par ALSA.
+./build/dauphins-live --analyze hydromoth.wav --out analyses/clics-hydromoth \
+  --detect-clicks --click-low-hz 10000 --click-high-hz 150000
+```
+
+On peut aussi ajouter `--detect-clicks` et ses réglages à une commande de capture : l'extraction a lieu après la fin de chaque WAV. `--click-threshold-db 12` (défaut) règle l'excès d'énergie locale par rapport au bruit, `--click-min-peak-dbfs -70` le niveau minimal dans la bande filtrée, et `--click-gap-ms 1` le regroupement de déclenchements proches. Les fréquences de bande sont impérativement inférieures à la fréquence de Nyquist du WAV.
+
+Pour chaque source analysée, le programme ajoute `click_candidates.csv` (indice de l'échantillon, temps, pic, excès de niveau, durée), `impulses.wav` (même durée et fréquence d'échantillonnage que l'entrée, un seul échantillon non nul par candidat) et `click_detector.txt` (réglages). En notation, le WAV contient le vecteur `d[n] = Σ δ[n - nᵢ]`, où les `nᵢ` sont les indices du CSV.
+
+Le premier étage filtre la bande choisie, calcule une énergie locale par convolution sur environ 0,25 ms, puis compare celle-ci à un bruit de fond adapté sur 50 ms. Les événements longs sont écartés et les pics trop rapprochés sont regroupés. **Un clic candidat n'est pas reconnu comme dauphin** : un choc sur la vitre, un autre animal ou un bruit mécanique peut déclencher. Il faudra annoter des enregistrements réels de chaque capteur, mesurer précision/rappel et faux positifs, puis envisager un filtre adapté (convolution avec un clic de référence) ou un classifieur sur les trains de clics. La fonction de transfert et la bande passante seront différentes pour micro devant la vitre et piézo couplé.
+
 Le spectrogramme utilise une fenêtre de Hann et une FFT calculée sur les échantillons PCM. `--max-hz` est limité à la fréquence de Nyquist du WAV. Les sorties sont en dBFS ; **aucune calibration acoustique** n'est appliquée. Les captures simultanées démarrent dans des threads distincts et les horodatages indiquent leur départ logiciel : elles ne sont pas synchronisées au niveau de l'échantillon. Les horloges de deux périphériques USB peuvent dériver ; comparer des phases ou estimer une fonction de transfert commune exige une calibration et une synchronisation matérielles.
 
 ## Vérifier sans matériel

@@ -110,7 +110,8 @@ void validate_options(const AnalysisOptions& o) {
         throw std::runtime_error("FFT : puissance de 2 entre 256 et 16384; hop entre 1 et fft");
 }
 
-void analyze_wav(const fs::path& file, const fs::path& dir, const AnalysisOptions& opts) {
+void analyze_wav(const fs::path& file, const fs::path& dir, const AnalysisOptions& opts,
+                 const ClickOptions& clicks) {
     std::ifstream in(file, std::ios::binary);
     if (!in) throw std::runtime_error("Impossible d'ouvrir " + file.string());
     const Wav wav = read_header(in);
@@ -176,6 +177,10 @@ void analyze_wav(const fs::path& file, const fs::path& dir, const AnalysisOption
         }
     }
     save_png(dir / "spectrogram.png", pixels, width, height, wav.rate, max_hz, double(wav.samples) / wav.rate);
+    if (clicks.enabled) {
+        in.clear(); in.seekg(wav.data_at);
+        detect_click_candidates(in, wav.samples, wav.rate, clicks, dir);
+    }
     std::ofstream info(dir / "analysis.txt");
     info << "Fichier : " << fs::absolute(file) << "\n"
          << "Frequence echantillonnage : " << wav.rate << " Hz\n"
