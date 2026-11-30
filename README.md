@@ -2,12 +2,12 @@
 
 Capture simultanée de plusieurs entrées audio sous Linux, puis production d'un WAV et d'un spectrogramme PNG **pour chaque source**. Le programme peut aussi analyser un WAV mono PCM 16 bits déjà enregistré. Les fichiers restent séparés pour pouvoir comparer micro interne, HydroMoth et capteur piézo.
 
-Pendant la capture, un niveau RMS et une crête en dBFS sont affichés environ chaque seconde pour chaque entrée ; les spectrogrammes sont générés après l'arrêt de l'enregistrement.
+Pendant la capture, un niveau RMS et une crête en dBFS sont affichés environ chaque seconde pour chaque entrée. L'option `--live` ouvre une fenêtre X11 avec un spectrogramme glissant **en direct** par source. Les PNG complets sont générés après l'arrêt.
 
 ## Installation
 
 ```bash
-sudo apt install cmake g++ pkg-config libasound2-dev libpng-dev
+sudo apt install cmake g++ pkg-config libasound2-dev libpng-dev libx11-dev
 cmake -S . -B build
 cmake --build build -j
 ```
@@ -27,6 +27,7 @@ Une seule entrée, micro interne (exemple : adapter le numéro de carte à `--li
 
 ```bash
 ./build/dauphins-live --source pc=plughw:1,6@48000 --duration 10
+./build/dauphins-live --source pc=plughw:1,6@48000 --duration 60 --live
 ```
 
 Trois entrées en parallèle **lorsqu'elles sont toutes présentes** :
@@ -36,10 +37,12 @@ Trois entrées en parallèle **lorsqu'elles sont toutes présentes** :
   --source pc=plughw:1,6@48000 \
   --source hydromoth=plughw:2,0@384000 \
   --source piezo=plughw:3,0@96000 \
-  --duration 15 --out captures
+  --duration 60 --live --window-seconds 10 --out captures
 ```
 
 Les trois nombres après `@` sont des fréquences **demandées**, à adapter aux périphériques. `plughw` peut rééchantillonner : demander 384 kHz à un micro interne ne crée pas d'information au-delà de sa bande passante. Utiliser `hw:2,0` si on veut imposer le taux matériel natif et détecter explicitement un format non pris en charge. Une source absente est signalée dans `session.csv` et n'empêche pas les autres d'être enregistrées ; le programme retourne néanmoins un code d'erreur. `Ctrl+C` finalise les WAV acquis.
+
+La fenêtre `--live` nécessite une session graphique Linux (`DISPLAY`). Chaque panneau indique le nom de la source, la fréquence maximale et le niveau. L'axe horizontal couvre les dernières 10 secondes (`--window-seconds` de 1 à 60), l'axe vertical monte de 0 Hz à `--max-hz` ou à la fréquence de Nyquist. Fermer la fenêtre ou appuyer sur `q` / Échap arrête la capture et finalise les WAV.
 
 Chaque session crée un dossier UTC `captures/AAAAMMJJ-HHMMSS/` :
 

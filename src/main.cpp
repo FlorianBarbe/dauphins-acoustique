@@ -1,4 +1,5 @@
 #include "analysis.hpp"
+#include "live_view.hpp"
 #include <alsa/asoundlib.h>
 
 #include <algorithm>
@@ -44,10 +45,11 @@ struct Capture {
 void help() {
     std::cout << "Usage :\n"
               << "  dauphins-live --list\n"
-              << "  dauphins-live --source nom=peripherique@Hz [--source ...] [--duration secondes] [--out dossier]\n"
+              << "  dauphins-live --source nom=peripherique@Hz [--source ...] [--duration secondes] [--live] [--out dossier]\n"
               << "  dauphins-live --analyze fichier.wav [--out dossier] [--fft 4096] [--hop 1024] [--max-hz 150000]\n"
               << "Exemple : --source pc=plughw:1,6@48000 --source hydromoth=plughw:2,0@384000\n"
-              << "Ctrl+C termine la capture proprement. Les autres sources continuent si l'une manque.\n";
+              << "--live ouvre un spectrogramme glissant (10 s par defaut) pour chaque source.\n"
+              << "Ctrl+C ou fermeture de la fenetre termine la capture.\n";
 }
 unsigned number(const std::string& s, const char* option) {
     size_t pos = 0;
@@ -131,7 +133,7 @@ void prepare(Capture& c) {
         throw std::runtime_error(snd_strerror(err));
     }
 }
-void capture(Capture& c, double seconds) {
+void capture(Capture& c, double seconds, LiveView* live, size_t source_index) {
     c.started_unix_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
     std::ofstream file(c.wav, std::ios::binary | std::ios::trunc);
@@ -159,6 +161,7 @@ void capture(Capture& c, double seconds) {
         }
         file.write(encoded.data(), n * 2);
         if (!file) { c.error = "Ecriture WAV echouee"; break; }
+        if (live) live->push(source_index, samples.data(), static_cast<size_t>(n));
         for (snd_pcm_sframes_t i = 0; i < n; ++i) {
             const double x = samples[i] / 32768.0;
             status_power += x * x;
@@ -171,6 +174,7 @@ void capture(Capture& c, double seconds) {
             std::lock_guard lock(print_mutex);
             std::cout << c.source.label << " : RMS " << std::fixed << std::setprecision(1) << rms_dbfs
                       << " dBFS, crete " << peak_dbfs << " dBFS\n";
+            if (live) live->set_levels(source_index, rms_dbfs, peak_dbfs);
             status_frames = 0; status_power = 0; status_peak = 0;
         }
         c.frames += static_cast<uint64_t>(n);
@@ -196,7 +200,8 @@ int main(int argc, char** argv) {
         fs::path output = "captures", input;
         AnalysisOptions opts;
         double duration = 10.0;
-        bool list = false, output_given = false;
+        double window_seconds = 10.0;
+        bool list = false, output_given = false, live_enabled = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             auto value = [&]() -> std::string {
@@ -208,9 +213,17 @@ int main(int argc, char** argv) {
             else if (arg == "--source") sources.push_back(parse_source(value()));
             else if (arg == "--out") { output = value(); output_given = true; }
             else if (arg == "--analyze") input = value();
+            else if (arg == "--live") live_enabled = true;
             else if (arg == "--fft") opts.fft_size = number(value(), "fft");
             else if (arg == "--hop") opts.hop = number(value(), "hop");
             else if (arg == "--max-hz") opts.max_hz = number(value(), "max-hz");
+            else if (arg == "--window-seconds") {
+                size_t pos = 0; const auto s = value();
+                window_seconds = std::stod(s, &pos);
+                if (pos != s.size() || !std::isfinite(window_seconds) ||
+                    window_seconds < 1 || window_seconds > 60)
+                    throw std::runtime_error("Fenetre de 1 a 60 secondes");
+            }
             else if (arg == "--duration") {
                 size_t pos = 0; const auto s = value();
                 duration = std::stod(s, &pos);
@@ -220,11 +233,13 @@ int main(int argc, char** argv) {
         }
         validate_options(opts);
         if (list) {
-            if (!sources.empty() || !input.empty()) throw std::runtime_error("--list est utilise seul");
+            if (!sources.empty() || !input.empty() || live_enabled)
+                throw std::runtime_error("--list est utilise seul");
             list_devices(); return 0;
         }
         if (!input.empty()) {
-            if (!sources.empty()) throw std::runtime_error("--source et --analyze sont exclusifs");
+            if (!sources.empty() || live_enabled)
+                throw std::runtime_error("--analyze ne peut pas utiliser --source ni --live");
             if (!output_given) output = input.parent_path() / input.stem();
             analyze_wav(input, output, opts);
             return 0;
@@ -250,11 +265,23 @@ int main(int argc, char** argv) {
             }
             captures.push_back(std::move(c));
         }
-        std::vector<std::thread> workers;
-        for (auto& c : captures) if (c->pcm) {
-            Capture* ptr = c.get();
-            workers.emplace_back([ptr, duration] { capture(*ptr, duration); });
+        std::unique_ptr<LiveView> live;
+        if (live_enabled) {
+            std::vector<std::pair<std::string, unsigned>> names;
+            for (const auto& c : captures) names.emplace_back(c->source.label, c->source.rate);
+            live = std::make_unique<LiveView>(names, opts, window_seconds);
         }
+        std::atomic<unsigned> active{0};
+        for (auto& c : captures) if (c->pcm) ++active;
+        std::vector<std::thread> workers;
+        for (size_t i = 0; i < captures.size(); ++i) if (captures[i]->pcm) {
+            Capture* ptr = captures[i].get();
+            workers.emplace_back([ptr, duration, view = live.get(), i, &active] {
+                capture(*ptr, duration, view, i);
+                --active;
+            });
+        }
+        if (live) live->show(stop_requested, active);
         for (auto& worker : workers) worker.join();
         for (auto& c : captures) {
             if (c->pcm) { snd_pcm_close(c->pcm); c->pcm = nullptr; }
