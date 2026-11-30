@@ -82,7 +82,7 @@ LiveFrame LiveSpectrogram::snapshot() const {
 }
 
 namespace {
-constexpr int panel_width = 720, panel_height = 180, panel_stride = 245;
+constexpr int panel_margin = 65;
 unsigned long channel(unsigned char value, unsigned long mask) {
     if (!mask) return 0;
     const unsigned shift = std::countr_zero(mask);
@@ -104,10 +104,13 @@ struct LiveView::Impl {
     std::vector<std::string> names;
     std::vector<std::unique_ptr<LiveSpectrogram>> spectra;
     double window_seconds;
-    int width = panel_width + 155, height = 0;
+    int panel_width, panel_height, panel_stride, width, height = 0;
 
     Impl(const std::vector<std::pair<std::string, unsigned>>& sources,
-         AnalysisOptions opts, double seconds) : window_seconds(seconds) {
+         AnalysisOptions opts, double seconds, unsigned requested_width, unsigned requested_height)
+         : window_seconds(seconds), panel_width(static_cast<int>(requested_width)),
+           panel_height(static_cast<int>(requested_height)),
+           panel_stride(panel_height + panel_margin), width(panel_width + 155) {
         if (sources.empty()) throw std::runtime_error("Aucune source pour la fenetre");
         for (const auto& [name, rate] : sources) {
             names.push_back(name);
@@ -177,8 +180,8 @@ struct LiveView::Impl {
 };
 
 LiveView::LiveView(const std::vector<std::pair<std::string, unsigned>>& sources,
-                   AnalysisOptions opts, double seconds)
-    : impl_(std::make_unique<Impl>(sources, opts, seconds)) {}
+                   AnalysisOptions opts, double seconds, unsigned width, unsigned height)
+    : impl_(std::make_unique<Impl>(sources, opts, seconds, width, height)) {}
 LiveView::~LiveView() = default;
 void LiveView::push(size_t i, const int16_t* samples, size_t n) { impl_->spectra.at(i)->push(samples, n); }
 void LiveView::set_levels(size_t i, double rms, double peak) { impl_->spectra.at(i)->set_levels(rms, peak); }

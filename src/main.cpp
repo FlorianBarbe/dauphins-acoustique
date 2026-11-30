@@ -49,6 +49,7 @@ void help() {
               << "  dauphins-live --analyze fichier.wav [--out dossier] [--fft 4096] [--hop 1024] [--max-hz 150000]\n"
               << "Exemple : --source pc=plughw:1,6@48000 --source hydromoth=plughw:2,0@384000\n"
               << "--live ouvre un spectrogramme glissant (10 s par defaut) pour chaque source.\n"
+              << "  --live-width 1200 --live-height 280 agrandit chaque panneau.\n"
               << "Ctrl+C ou fermeture de la fenetre termine la capture.\n";
 }
 unsigned number(const std::string& s, const char* option) {
@@ -201,7 +202,9 @@ int main(int argc, char** argv) {
         AnalysisOptions opts;
         double duration = 10.0;
         double window_seconds = 10.0;
+        unsigned live_width = 720, live_height = 180;
         bool list = false, output_given = false, live_enabled = false;
+        bool live_size_given = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             auto value = [&]() -> std::string {
@@ -214,6 +217,18 @@ int main(int argc, char** argv) {
             else if (arg == "--out") { output = value(); output_given = true; }
             else if (arg == "--analyze") input = value();
             else if (arg == "--live") live_enabled = true;
+            else if (arg == "--live-width") {
+                live_width = number(value(), "live-width");
+                live_size_given = true;
+                if (live_width < 320 || live_width > 1600)
+                    throw std::runtime_error("Largeur des panneaux : 320..1600 pixels");
+            }
+            else if (arg == "--live-height") {
+                live_height = number(value(), "live-height");
+                live_size_given = true;
+                if (live_height < 100 || live_height > 500)
+                    throw std::runtime_error("Hauteur des panneaux : 100..500 pixels");
+            }
             else if (arg == "--fft") opts.fft_size = number(value(), "fft");
             else if (arg == "--hop") opts.hop = number(value(), "hop");
             else if (arg == "--max-hz") opts.max_hz = number(value(), "max-hz");
@@ -232,6 +247,7 @@ int main(int argc, char** argv) {
             } else throw std::runtime_error("Option inconnue : " + arg);
         }
         validate_options(opts);
+        if (live_size_given && !live_enabled) throw std::runtime_error("--live-width et --live-height exigent --live");
         if (list) {
             if (!sources.empty() || !input.empty() || live_enabled)
                 throw std::runtime_error("--list est utilise seul");
@@ -269,7 +285,7 @@ int main(int argc, char** argv) {
         if (live_enabled) {
             std::vector<std::pair<std::string, unsigned>> names;
             for (const auto& c : captures) names.emplace_back(c->source.label, c->source.rate);
-            live = std::make_unique<LiveView>(names, opts, window_seconds);
+            live = std::make_unique<LiveView>(names, opts, window_seconds, live_width, live_height);
         }
         std::atomic<unsigned> active{0};
         for (auto& c : captures) if (c->pcm) ++active;

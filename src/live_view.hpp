@@ -35,7 +35,8 @@ private:
 class LiveView {
 public:
     LiveView(const std::vector<std::pair<std::string, unsigned>>& sources,
-             AnalysisOptions options, double window_seconds);
+             AnalysisOptions options, double window_seconds,
+             unsigned panel_width = 720, unsigned panel_height = 180);
     ~LiveView();
     void push(size_t index, const int16_t* samples, size_t count);
     void set_levels(size_t index, double rms_dbfs, double peak_dbfs);

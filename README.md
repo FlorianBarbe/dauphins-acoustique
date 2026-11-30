@@ -28,6 +28,9 @@ Une seule entrée, micro interne (exemple : adapter le numéro de carte à `--li
 ```bash
 ./build/dauphins-live --source pc=plughw:1,6@48000 --duration 10
 ./build/dauphins-live --source pc=plughw:1,6@48000 --duration 60 --live
+./build/dauphins-live --source pc=plughw:1,6@48000 --duration 60 --live \
+  --live-width 1200 --live-height 300 --window-seconds 5 \
+  --max-hz 12000 --fft 2048 --hop 256
 ```
 
 Trois entrées en parallèle **lorsqu'elles sont toutes présentes** :
@@ -43,6 +46,8 @@ Trois entrées en parallèle **lorsqu'elles sont toutes présentes** :
 Les trois nombres après `@` sont des fréquences **demandées**, à adapter aux périphériques. `plughw` peut rééchantillonner : demander 384 kHz à un micro interne ne crée pas d'information au-delà de sa bande passante. Utiliser `hw:2,0` si on veut imposer le taux matériel natif et détecter explicitement un format non pris en charge. Une source absente est signalée dans `session.csv` et n'empêche pas les autres d'être enregistrées ; le programme retourne néanmoins un code d'erreur. `Ctrl+C` finalise les WAV acquis.
 
 La fenêtre `--live` nécessite une session graphique Linux (`DISPLAY`). Chaque panneau indique le nom de la source, la fréquence maximale et le niveau. L'axe horizontal couvre les dernières 10 secondes (`--window-seconds` de 1 à 60), l'axe vertical monte de 0 Hz à `--max-hz` ou à la fréquence de Nyquist. Fermer la fenêtre ou appuyer sur `q` / Échap arrête la capture et finalise les WAV.
+
+La taille par défaut de chaque panneau est 720 × 180 pixels. `--live-width` (320..1600) et `--live-height` (100..500) augmentent la **résolution affichée** ; choisir une taille qui tient à l'écran pour toutes les voies. Pour le micro interne à 48 kHz, `--max-hz 12000` concentre les pixels verticaux sur les fréquences utiles ; `--window-seconds 5` détaille davantage les événements dans le temps. `--fft 2048` donne une fenêtre de 42,7 ms et des bins espacés de 23,4 Hz ; `--hop 256` produit une nouvelle trame toutes les 5,3 ms. Une FFT plus longue améliore l'espacement fréquentiel mais étale les événements brefs. Pour l'HydroMoth à 384 kHz, garder `--max-hz` assez élevé pour couvrir la bande ultrasonore recherchée.
 
 Chaque session crée un dossier UTC `captures/AAAAMMJJ-HHMMSS/` :
 
