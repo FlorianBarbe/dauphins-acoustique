@@ -1,6 +1,9 @@
 #include "analysis.hpp"
 #include "live_view.hpp"
 #include <alsa/asoundlib.h>
+#include <cerrno>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -51,7 +54,7 @@ void help() {
               << "Exemple : --source pc=plughw:1,6@48000 --source hydromoth=plughw:2,0@384000\n"
               << "--live ouvre un spectrogramme glissant (10 s par defaut) pour chaque source.\n"
               << "  --live-width 1200 --live-height 280 agrandit chaque panneau.\n"
-              << "Ctrl+C ou fermeture de la fenetre termine la capture.\n";
+              << "A la fermeture du direct, parcourez les impulsions candidates de chaque voie.\n";
 }
 unsigned number(const std::string& s, const char* option) {
     size_t pos = 0;
@@ -194,6 +197,26 @@ std::string quoted(std::string s) {
     for (char c : s) { if (c == '"') out += '"'; out += c; }
     return out + '"';
 }
+
+bool review_clicks(const fs::path& folder) {
+    // CMake supplies an absolute source path, including for out-of-tree builds.
+    const fs::path viewer = fs::path(__FILE__).parent_path().parent_path() / "tools/voir_impulsions.py";
+    std::cout << "Ouverture des impulsions : " << folder << std::endl;
+    const pid_t child = fork();
+    if (child == 0) {
+        execlp("python3", "python3", viewer.c_str(), folder.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    if (child > 0) {
+        int status;
+        pid_t result;
+        do { result = waitpid(child, &status, 0); } while (result < 0 && errno == EINTR);
+        if (result == child && WIFEXITED(status) && WEXITSTATUS(status) == 0) return true;
+    }
+    std::cerr << "Ouverture du visualiseur impossible. Pour consulter les resultats : python3 "
+              << viewer << ' ' << folder << '\n';
+    return false;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -202,6 +225,7 @@ int main(int argc, char** argv) {
         fs::path output = "captures", input;
         AnalysisOptions opts;
         ClickOptions clicks;
+        bool explicit_click_low = false;
         double duration = 10.0;
         double window_seconds = 10.0;
         unsigned live_width = 720, live_height = 180;
@@ -227,7 +251,7 @@ int main(int argc, char** argv) {
             else if (arg == "--out") { output = value(); output_given = true; }
             else if (arg == "--analyze") input = value();
             else if (arg == "--detect-clicks") clicks.enabled = true;
-            else if (arg == "--click-low-hz") { clicks.enabled = true; clicks.low_hz = real_value(); }
+            else if (arg == "--click-low-hz") { clicks.enabled = true; explicit_click_low = true; clicks.low_hz = real_value(); }
             else if (arg == "--click-high-hz") { clicks.enabled = true; clicks.high_hz = real_value(); }
             else if (arg == "--click-threshold-db") { clicks.enabled = true; clicks.threshold_db = real_value(); }
             else if (arg == "--click-min-peak-dbfs") { clicks.enabled = true; clicks.min_peak_dbfs = real_value(); }
@@ -277,6 +301,7 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (sources.empty()) { help(); return 2; }
+        if (live_enabled) clicks.enabled = true;
         for (size_t i = 0; i < sources.size(); ++i)
             for (size_t j = 0; j < i; ++j)
                 if (sources[i].label == sources[j].label) throw std::runtime_error("Nom de source repete");
@@ -315,11 +340,21 @@ int main(int argc, char** argv) {
         }
         if (live) live->show(stop_requested, active);
         for (auto& worker : workers) worker.join();
+        live.reset();
+        std::vector<fs::path> review_folders;
         for (auto& c : captures) {
             if (c->pcm) { snd_pcm_close(c->pcm); c->pcm = nullptr; }
             if (!c->error.empty()) failed = true;
             if (c->frames) {
-                try { analyze_wav(c->wav, output / c->source.label, opts, clicks); }
+                try {
+                    const auto folder = output / c->source.label;
+                    auto source_clicks = clicks;
+                    // Permit the automatic detector on lower-rate live inputs too.
+                    if (live_enabled && !explicit_click_low && source_clicks.low_hz >= 0.45 * c->source.rate)
+                        source_clicks.low_hz = 0.2 * c->source.rate;
+                    analyze_wav(c->wav, folder, opts, source_clicks);
+                    if (live_enabled) review_folders.push_back(folder);
+                }
                 catch (const std::exception& e) {
                     failed = true; c->error += std::string(" Analyse : ") + e.what();
                     std::cerr << c->source.label << " : " << e.what() << '\n';
@@ -333,6 +368,9 @@ int main(int argc, char** argv) {
                     << ',' << c->started_unix_ns << ',' << c->frames << ',' << c->recoveries
                     << ',' << quoted(c->error) << '\n';
         std::cout << "Resultats : " << fs::absolute(output) << '\n';
+        session.close();
+        for (const auto& folder : review_folders)
+            if (!review_clicks(folder)) failed = true;
         return failed ? 1 : 0;
     } catch (const std::exception& e) {
         std::cerr << "Erreur : " << e.what() << '\n';
