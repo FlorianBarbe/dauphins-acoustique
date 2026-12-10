@@ -1,0 +1,16 @@
+{
+    "site": "Planète Sauvage",
+    "hypotheses": "98 mm au total. Répartition, matériaux et distance au micro hypothétiques. Incidence normale, milieux sans pertes, micro idéal dans l’air.",
+    "largeur_m": 2,
+    "hauteur_m": 1,
+    "total_mm": 98,
+    "eau": {"rho_kg_m3": 1000, "c_m_s": 1500},
+    "air": {"rho_kg_m3": 1.2, "c_m_s": 343},
+    "couches": [
+        {"nom": "Verre intérieur", "mm": 48, "rho_kg_m3": 2500, "c_m_s": 5600},
+        {"nom": "Polymère", "mm": 2, "rho_kg_m3": 1100, "c_m_s": 2000},
+        {"nom": "Verre extérieur", "mm": 48, "rho_kg_m3": 2500, "c_m_s": 5600}
+    ],
+    "distance_air_mm": 2,
+    "gain_export_db": 60
+}

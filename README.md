@@ -1,5 +1,7 @@
 # Dauphins acoustique
 
+Voir la [simulation C++ du vitrage](docs/simulation-vitre.md) pour comparer les spectrogrammes côté eau et côté air.
+
 Capture simultanée de plusieurs entrées audio sous Linux, puis production d'un WAV et d'un spectrogramme PNG **pour chaque source**. Le programme peut aussi analyser un WAV mono PCM 16 bits déjà enregistré. Les fichiers restent séparés pour pouvoir comparer micro interne, HydroMoth et capteur piézo.
 
 Pendant la capture, un niveau RMS et une crête en dBFS sont affichés environ chaque seconde pour chaque entrée. L'option `--live` ouvre une fenêtre X11 avec un spectrogramme glissant **en direct** et, juste dessous, le module de la dernière FFT pour chaque source. Les PNG complets sont générés après l'arrêt.

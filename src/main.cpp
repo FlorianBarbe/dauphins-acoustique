@@ -1,3 +1,4 @@
+#include "wav_io.hpp"
 #include "analysis.hpp"
 #include "live_view.hpp"
 #include <alsa/asoundlib.h>
@@ -111,22 +112,6 @@ void list_devices() {
         if (snd_card_next(&card) < 0) break;
     }
     std::cout << "plughw peut convertir la frequence/les canaux ; hw: demande le format natif.\n";
-}
-void put16(std::ostream& out, uint16_t v) {
-    const char bytes[2] = {static_cast<char>(v), static_cast<char>(v >> 8)};
-    out.write(bytes, 2);
-}
-void put32(std::ostream& out, uint32_t v) {
-    const char bytes[4] = {static_cast<char>(v), static_cast<char>(v >> 8),
-                           static_cast<char>(v >> 16), static_cast<char>(v >> 24)};
-    out.write(bytes, 4);
-}
-void header(std::ostream& out, unsigned rate, uint32_t bytes) {
-    out.seekp(0);
-    out.write("RIFF", 4); put32(out, bytes + 36);
-    out.write("WAVEfmt ", 8); put32(out, 16); put16(out, 1); put16(out, 1);
-    put32(out, rate); put32(out, rate * 2); put16(out, 2); put16(out, 16);
-    out.write("data", 4); put32(out, bytes);
 }
 void prepare(Capture& c) {
     int err = snd_pcm_open(&c.pcm, c.source.device.c_str(), SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
