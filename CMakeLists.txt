@@ -19,6 +19,19 @@ add_executable(dauphins-live src/main.cpp)
 target_link_libraries(dauphins-live PRIVATE dauphins-core PkgConfig::ALSA)
 target_compile_options(dauphins-live PRIVATE -Wall -Wextra -Wpedantic $<$<NOT:$<CONFIG:Debug>>:-O2>)
 
+add_executable(dauphins-cnn apps/click_cnn.cpp)
+target_link_libraries(dauphins-cnn PRIVATE dauphins-core)
+target_compile_options(dauphins-cnn PRIVATE
+    $<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>
+    $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<CONFIG:Debug>>>:-O3>)
+option(DAUPHINS_WITH_CUDA "Activer l’entraînement CUDA du CNN" OFF)
+if(DAUPHINS_WITH_CUDA)
+    enable_language(CUDA)
+    target_sources(dauphins-cnn PRIVATE apps/click_cnn_cuda.cu)
+    target_compile_definitions(dauphins-cnn PRIVATE DAUPHINS_WITH_CUDA)
+    set_target_properties(dauphins-cnn PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED YES)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

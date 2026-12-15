@@ -1,0 +1,2 @@
+/usr/bin/ar qc libtransmission.a CMakeFiles/transmission.dir/src/simulation/transmission.cpp.o
+/usr/bin/ranlib libtransmission.a

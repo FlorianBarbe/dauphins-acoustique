@@ -131,6 +131,7 @@ void capture(Capture& c, double seconds, LiveView* live, size_t source_index) {
     header(file, c.source.rate, 0);
     std::vector<int16_t> samples(std::max(256u, c.source.rate / 100));
     std::vector<char> encoded(samples.size() * 2);
+    if (const int err = snd_pcm_start(c.pcm); err < 0) { c.error = snd_strerror(err); return; }
     const uint64_t wanted = static_cast<uint64_t>(seconds * c.source.rate);
     const uint64_t limit = (UINT32_MAX - 36u) / 2u;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds + 2.0);

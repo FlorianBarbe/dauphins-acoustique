@@ -1,0 +1,2 @@
+/usr/bin/ar qc libdauphins-core.a "CMakeFiles/dauphins-core.dir/src/wav_io.cpp.o" "CMakeFiles/dauphins-core.dir/src/analysis.cpp.o" "CMakeFiles/dauphins-core.dir/src/spectrum.cpp.o" "CMakeFiles/dauphins-core.dir/src/live_view.cpp.o" "CMakeFiles/dauphins-core.dir/src/click_detector.cpp.o"
+/usr/bin/ranlib libdauphins-core.a
